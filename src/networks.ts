@@ -10,11 +10,14 @@ interface Options {
 	readonly mdns: boolean;
 	/** Whether the network reaches the internet. When off, UniFi blocks it with a system rule, after any user policies. */
 	readonly internet?: boolean;
+	/** The first address DHCP hands out (default 6). Anything below it, from .2, is free for fixed addresses. */
+	readonly dhcpStart?: number;
 }
 
 /**
  * A gateway network on `192.168.<VLAN>.0/24`, with the gateway at `.1`
- * handing out `.6` upwards, and the gateway as its only trusted DHCP server.
+ * handing out `.6` (or `dhcpStart`) upwards, and the gateway as its only
+ * trusted DHCP server.
  */
 const gateway = (name: string, vlanId: number, zone: Input<UnifiNetwork.FirewallZoneReference>, options: Options) =>
 	({
@@ -35,7 +38,7 @@ const gateway = (name: string, vlanId: number, zone: Input<UnifiNetwork.Firewall
 			prefixLength: 24,
 			dhcpConfiguration: {
 				mode: "SERVER",
-				ipAddressRange: { start: `192.168.${vlanId}.6`, stop: `192.168.${vlanId}.254` },
+				ipAddressRange: { start: `192.168.${vlanId}.${options.dhcpStart ?? 6}`, stop: `192.168.${vlanId}.254` },
 				leaseTimeSeconds: 86400,
 				pingConflictDetectionEnabled: true,
 			},
@@ -44,7 +47,7 @@ const gateway = (name: string, vlanId: number, zone: Input<UnifiNetwork.Firewall
 
 export const networks = (site: Site, zones: Zones) =>
 	Effect.gen(function* () {
-		const base = gateway("Management", 1, zones.management, { mdns: false });
+		const base = gateway("Management", 1, zones.management, { mdns: false, dhcpStart: 64 });
 		return {
 			/**
 			 * The site's default network (adopted by VLAN 1, never deleted).
@@ -56,13 +59,20 @@ export const networks = (site: Site, zones: Zones) =>
 					...base.ipv4Configuration,
 					dhcpConfiguration: {
 						...base.ipv4Configuration.dhcpConfiguration,
-						ipAddressRange: { start: "192.168.1.64", stop: "192.168.1.254" },
 						domainName: "localdomain",
 					},
 				},
 			}).pipe(RemovalPolicy.retain()),
+			/**
+			 * Servers. DHCP starts at .64, leaving .2–.63 for fixed addresses:
+			 * the Kubernetes API VIP (.10, which DHCP must never hand out), the
+			 * cluster nodes' reservations and LoadBalancer addresses.
+			 */
 			homelab: site.homelab
-				? yield* UnifiNetwork.Network("homelab", gateway("Homelab", 2, zones.dmz, { mdns: false }))
+				? yield* UnifiNetwork.Network(
+						"homelab",
+						gateway("Homelab", 2, zones.dmz, { mdns: false, dhcpStart: 64 }),
+					)
 				: undefined,
 			trusted: yield* UnifiNetwork.Network("trusted", gateway("Trusted", 10, zones.internal, { mdns: true })),
 			untrusted: yield* UnifiNetwork.Network(
