@@ -2,7 +2,6 @@ import * as UnifiNetwork from "@alchemy-unifi/network";
 import { RemovalPolicy } from "alchemy";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import type { Networks } from "./networks.ts";
 
 /** Settings both SSIDs share. */
@@ -19,24 +18,28 @@ const common = {
 	bssTransitionEnabled: true,
 } as const;
 
-const Passphrase = Schema.Redacted(Schema.String);
-
-/** The `wifi` map in `secrets/<stage>.yaml`. */
-const WifiSecrets = Schema.Struct({
-	main: Schema.Struct({ ssid: Schema.NonEmptyString, passphrase: Passphrase }),
-	iot: Schema.Struct({
-		ssid: Schema.NonEmptyString,
-		passphrases: Schema.Struct({ open: Passphrase, restricted: Passphrase }),
+/** The stage's Wi-Fi secrets, from the fields of its 1Password item (see `secretspec.toml`). */
+const WifiSecrets = Config.all({
+	main: Config.all({
+		ssid: Config.NonEmptyString("WIFI_MAIN_SSID"),
+		passphrase: Config.Redacted("WIFI_MAIN_PASSPHRASE"),
+	}),
+	iot: Config.all({
+		ssid: Config.NonEmptyString("WIFI_IOT_SSID"),
+		passphrases: Config.all({
+			open: Config.Redacted("WIFI_IOT_PASSPHRASE_OPEN"),
+			restricted: Config.Redacted("WIFI_IOT_PASSPHRASE_RESTRICTED"),
+		}),
 	}),
 });
 
 /**
  * The two SSIDs. Their names identify the houses, so they come from the
- * stage's encrypted secrets along with the passphrases.
+ * stage's secrets along with the passphrases.
  */
 export const wifi = (networks: Networks) =>
 	Effect.gen(function* () {
-		const secrets = yield* Config.schema(WifiSecrets, "wifi");
+		const secrets = yield* WifiSecrets;
 		const main = yield* UnifiNetwork.WifiBroadcast("main", {
 			...common,
 			name: secrets.main.ssid,
