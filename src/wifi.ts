@@ -18,13 +18,19 @@ const common = {
 	bssTransitionEnabled: true,
 } as const;
 
-/** The stage's Wi-Fi secrets, from its 1Password item (see `secretspec.toml`). */
+/** The stage's Wi-Fi secrets, from the fields of its 1Password item (see `secretspec.toml`). */
 const WifiSecrets = Config.all({
-	mainSsid: Config.NonEmptyString("WIFI_MAIN_SSID"),
-	mainPassphrase: Config.Redacted("WIFI_MAIN_PASSPHRASE"),
-	iotSsid: Config.NonEmptyString("WIFI_IOT_SSID"),
-	iotPassphraseOpen: Config.Redacted("WIFI_IOT_PASSPHRASE_OPEN"),
-	iotPassphraseRestricted: Config.Redacted("WIFI_IOT_PASSPHRASE_RESTRICTED"),
+	main: Config.all({
+		ssid: Config.NonEmptyString("WIFI_MAIN_SSID"),
+		passphrase: Config.Redacted("WIFI_MAIN_PASSPHRASE"),
+	}),
+	iot: Config.all({
+		ssid: Config.NonEmptyString("WIFI_IOT_SSID"),
+		passphrases: Config.all({
+			open: Config.Redacted("WIFI_IOT_PASSPHRASE_OPEN"),
+			restricted: Config.Redacted("WIFI_IOT_PASSPHRASE_RESTRICTED"),
+		}),
+	}),
 });
 
 /**
@@ -36,7 +42,7 @@ export const wifi = (networks: Networks) =>
 		const secrets = yield* WifiSecrets;
 		const main = yield* UnifiNetwork.WifiBroadcast("main", {
 			...common,
-			name: secrets.mainSsid,
+			name: secrets.main.ssid,
 			network: networks.trusted,
 			clientIsolationEnabled: false,
 			bandSteeringEnabled: true,
@@ -44,7 +50,7 @@ export const wifi = (networks: Networks) =>
 			handoffSuggestionsConfiguration: { band6GHzRssiThreshold: -88 },
 			securityConfiguration: {
 				type: "WPA2_WPA3_PERSONAL",
-				passphrase: secrets.mainPassphrase,
+				passphrase: secrets.main.passphrase,
 				pmfMode: "OPTIONAL",
 				fastRoamingEnabled: false,
 				wpa3FastRoamingEnabled: false,
@@ -55,7 +61,7 @@ export const wifi = (networks: Networks) =>
 		/** One SSID for IoT devices; the key a device joins with picks its network. */
 		const iot = yield* UnifiNetwork.WifiBroadcast("iot", {
 			...common,
-			name: secrets.iotSsid,
+			name: secrets.iot.ssid,
 			clientIsolationEnabled: true,
 			bandSteeringEnabled: false,
 			broadcastingFrequenciesGHz: [2.4, 5],
@@ -65,11 +71,11 @@ export const wifi = (networks: Networks) =>
 				presharedKeys: [
 					{
 						network: { type: "SPECIFIC", networkId: networks.iotOpen.networkId },
-						passphrase: secrets.iotPassphraseOpen,
+						passphrase: secrets.iot.passphrases.open,
 					},
 					{
 						network: { type: "SPECIFIC", networkId: networks.iotRestricted.networkId },
-						passphrase: secrets.iotPassphraseRestricted,
+						passphrase: secrets.iot.passphrases.restricted,
 					},
 				],
 			},
