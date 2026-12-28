@@ -2,7 +2,6 @@ import * as UnifiNetwork from "@alchemy-unifi/network";
 import { RemovalPolicy } from "alchemy";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import type { Networks } from "./networks.ts";
 
 /** Settings both SSIDs share. */
@@ -19,27 +18,25 @@ const common = {
 	bssTransitionEnabled: true,
 } as const;
 
-const Passphrase = Schema.Redacted(Schema.String);
-
-/** The `wifi` map in `secrets/<stage>.yaml`. */
-const WifiSecrets = Schema.Struct({
-	main: Schema.Struct({ ssid: Schema.NonEmptyString, passphrase: Passphrase }),
-	iot: Schema.Struct({
-		ssid: Schema.NonEmptyString,
-		passphrases: Schema.Struct({ open: Passphrase, restricted: Passphrase }),
-	}),
+/** The stage's Wi-Fi secrets, from its 1Password item (see `secretspec.toml`). */
+const WifiSecrets = Config.all({
+	mainSsid: Config.NonEmptyString("WIFI_MAIN_SSID"),
+	mainPassphrase: Config.Redacted("WIFI_MAIN_PASSPHRASE"),
+	iotSsid: Config.NonEmptyString("WIFI_IOT_SSID"),
+	iotPassphraseOpen: Config.Redacted("WIFI_IOT_PASSPHRASE_OPEN"),
+	iotPassphraseRestricted: Config.Redacted("WIFI_IOT_PASSPHRASE_RESTRICTED"),
 });
 
 /**
  * The two SSIDs. Their names identify the houses, so they come from the
- * stage's encrypted secrets along with the passphrases.
+ * stage's secrets along with the passphrases.
  */
 export const wifi = (networks: Networks) =>
 	Effect.gen(function* () {
-		const secrets = yield* Config.schema(WifiSecrets, "wifi");
+		const secrets = yield* WifiSecrets;
 		const main = yield* UnifiNetwork.WifiBroadcast("main", {
 			...common,
-			name: secrets.main.ssid,
+			name: secrets.mainSsid,
 			network: networks.trusted,
 			clientIsolationEnabled: false,
 			bandSteeringEnabled: true,
@@ -47,7 +44,7 @@ export const wifi = (networks: Networks) =>
 			handoffSuggestionsConfiguration: { band6GHzRssiThreshold: -88 },
 			securityConfiguration: {
 				type: "WPA2_WPA3_PERSONAL",
-				passphrase: secrets.main.passphrase,
+				passphrase: secrets.mainPassphrase,
 				pmfMode: "OPTIONAL",
 				fastRoamingEnabled: false,
 				wpa3FastRoamingEnabled: false,
@@ -58,7 +55,7 @@ export const wifi = (networks: Networks) =>
 		/** One SSID for IoT devices; the key a device joins with picks its network. */
 		const iot = yield* UnifiNetwork.WifiBroadcast("iot", {
 			...common,
-			name: secrets.iot.ssid,
+			name: secrets.iotSsid,
 			clientIsolationEnabled: true,
 			bandSteeringEnabled: false,
 			broadcastingFrequenciesGHz: [2.4, 5],
@@ -68,11 +65,11 @@ export const wifi = (networks: Networks) =>
 				presharedKeys: [
 					{
 						network: { type: "SPECIFIC", networkId: networks.iotOpen.networkId },
-						passphrase: secrets.iot.passphrases.open,
+						passphrase: secrets.iotPassphraseOpen,
 					},
 					{
 						network: { type: "SPECIFIC", networkId: networks.iotRestricted.networkId },
-						passphrase: secrets.iot.passphrases.restricted,
+						passphrase: secrets.iotPassphraseRestricted,
 					},
 				],
 			},

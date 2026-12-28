@@ -2,7 +2,7 @@
 
 Alchemy configuration for my two UniFi home networks. These docs describe what exists now.
 
-The stack declares my networks, firewall zones and Wi-Fi ([network-structure.md](network-structure.md)). SSIDs and passphrases come from sops-encrypted files, read through secretspec ([secrets.md](secrets.md)).
+The stack declares my networks, firewall zones and Wi-Fi ([network-structure.md](network-structure.md)). SSIDs and passphrases come from 1Password, read through secretspec ([secrets.md](secrets.md)).
 
 ## How it's organised
 

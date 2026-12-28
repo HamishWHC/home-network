@@ -10,16 +10,6 @@ export class SecretSpecProvider extends Data.TaggedClass("home-network/SecretPro
 	readonly layer: Secrets.SecretsLayer;
 }> {}
 
-/** secretspec returns YAML maps as JSON strings; turn those back into objects so `Config.schema` can read them. */
-const parseValue = (value: string): unknown => {
-	if (!value.startsWith("{") && !value.startsWith("[")) return value;
-	try {
-		return JSON.parse(value);
-	} catch {
-		return value;
-	}
-};
-
 const resolve = (profile: string) =>
 	Effect.tryPromise({
 		try: () =>
@@ -38,7 +28,7 @@ const resolve = (profile: string) =>
 	}).pipe(
 		Effect.map((resolved) => {
 			const fields = Object.entries(resolved.fields()).flatMap(([name, value]) =>
-				value === null ? [] : [[name, parseValue(value)] as const],
+				value === null ? [] : [[name, value] as const],
 			);
 			return ConfigProvider.fromUnknown(Object.fromEntries(fields));
 		}),
@@ -46,7 +36,7 @@ const resolve = (profile: string) =>
 
 /**
  * Adds a secretspec profile's secrets to the stack's configuration, keyed by
- * secret name. A secret holding a YAML map is exposed as a nested object.
+ * secret name.
  *
  * ```ts
  * secrets: ({ stage }) => [SecretSpecSecrets({ profile: stage })]
