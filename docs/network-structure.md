@@ -4,16 +4,18 @@ Both sites get the same networks, zones and SSIDs, except where `src/sites.ts` s
 
 ## Networks
 
-Every network is gateway-managed on `192.168.<VLAN>.0/24`, with the gateway at `.1`, DHCP from `.6` (1-day leases) and internet access (except IoT (Restricted)). Cellular backup is off: home's backup is a separate WAN (WAN2), not UniFi's cellular failover. DHCP guarding trusts only the gateway. Auto-scale is off, so UniFi never resizes a subnet behind the config's back. Isolation is off everywhere: the firewall policies below do that job, so the whole matrix reads from the config.
+Every network is gateway-managed on `192.168.<VLAN>.0/24`, with the gateway at `.1`, DHCP from `.6` unless noted (1-day leases) and internet access (except IoT (Restricted)). Cellular backup is off: home's backup is a separate WAN (WAN2), not UniFi's cellular failover. DHCP guarding trusts only the gateway. Auto-scale is off, so UniFi never resizes a subnet behind the config's back. Isolation is off everywhere: the firewall policies below do that job, so the whole matrix reads from the config.
 
 | Network          | VLAN | Firewall zone | mDNS | Notes                                                                                                                                                                          |
 | ---------------- | ---- | ------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Management       | 1    | Management    | off  | The site's default network, with my UniFi gear: adopted by VLAN, never deleted or replaced. DHCP from `.64`, leaving room for statically addressed gear; domain `localdomain`. |
-| Homelab          | 2    | Dmz           | off  | Servers, including Home Assistant. Home only (`homelab` in `src/sites.ts`).                                                                                                    |
+| Homelab          | 2    | Dmz           | off  | Servers, including Home Assistant and my Kubernetes cluster. Home only (`homelab` in `src/sites.ts`). DHCP from `.64`; see below.                                              |
 | Trusted          | 10   | Internal      | on   | My devices; the main SSID.                                                                                                                                                     |
 | Untrusted        | 11   | Hotspot       | on   | Guests and devices I don't trust.                                                                                                                                              |
 | IoT (Open)       | 20   | IoT           | on   | Devices others cast to, e.g. the Apple TV.                                                                                                                                     |
 | IoT (Restricted) | 21   | IoT           | off  | Sensitive devices (solar inverter, Home Assistant sensors). Internet access off; see below.                                                                                    |
+
+**Fixed addresses** go below `.64` on Management and Homelab, outside DHCP's range: UniFi reservations (made in the UI, see Scope) and addresses nothing reserves. On Homelab, `.10` is the Kubernetes API VIP, which the cluster's nodes announce themselves (so DHCP must never hand it out), the nodes are reserved at `.11`–`.13`, and the rest of `.2`–`.63` is left for things like a LoadBalancer address pool.
 
 **mDNS** here is the gateway's mDNS proxy, which repeats discovery between networks. It's on where something needs to find devices on another network (casting from Trusted or Untrusted to IoT (Open)), and off elsewhere. The UI's "Gateway mDNS Proxy" setting is a view of these flags, so I leave it alone.
 
