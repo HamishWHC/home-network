@@ -6,11 +6,10 @@ To use the provider in your own project, install it from npm (`npm install @alch
 
 ## Setup
 
-This is for me: it needs my consoles and my 1Password. To adapt the config, start from your own secrets and profiles ([docs/secrets.md](docs/secrets.md), [docs/README.md](docs/README.md#setting-up-profiles)).
+This is for me: it needs my consoles and my 1Password. To adapt the config, start from your own `secretspec.toml` and 1Password items ([docs/secrets.md](docs/secrets.md)).
 
 1. Check out `alchemy-unifi` next to this repo, run `pnpm install` there, then `pnpm sync-provider` here (builds the provider and installs it).
-2. Set up secretspec and the 1Password CLI; see [docs/secrets.md](docs/secrets.md#on-a-new-machine).
-3. Set up the four profiles (a local and a remote one per site); see [docs/README.md](docs/README.md#setting-up-profiles).
+2. Set up secretspec and the 1Password CLI; see [docs/secrets.md](docs/secrets.md#on-a-new-machine). That covers the consoles' credentials too: there are no Alchemy profiles to create.
 
 ## Usage
 
