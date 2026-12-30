@@ -2,6 +2,7 @@ import * as UnifiNetwork from "@alchemy-unifi/network";
 import * as Alchemy from "alchemy";
 import { Stack } from "alchemy/Stack";
 import * as Effect from "effect/Effect";
+import { dns } from "./src/dns.ts";
 import { firewall } from "./src/firewall.ts";
 import { networks } from "./src/networks.ts";
 import { SecretSpecSecrets } from "./src/secrets.ts";
@@ -29,6 +30,7 @@ export default Alchemy.Stack(
 		const networkResources = yield* networks(current, zoneResources);
 		const wifiResources = yield* wifi(networkResources);
 		yield* firewall(current, zoneResources, networkResources);
+		yield* dns(current);
 		return {
 			site: current.name,
 			networks: Object.values(networkResources).flatMap((n) => (n === undefined ? [] : [n.vlanId])),

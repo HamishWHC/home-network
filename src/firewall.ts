@@ -1,6 +1,7 @@
 import * as UnifiNetwork from "@alchemy-unifi/network";
 import type { Input } from "alchemy/Input";
 import * as Effect from "effect/Effect";
+import { HOMELAB_WEB } from "./homelab.ts";
 import type { Networks } from "./networks.ts";
 import type { Site } from "./sites.ts";
 import type { Zones } from "./zones.ts";
@@ -63,13 +64,6 @@ const block = { ...common, action: { type: "BLOCK" as const }, connectionStateFi
  * ICMP isn't TCP/UDP, so it's left to UniFi's rules.
  */
 const GATEWAY_BASICS = [53, 67, 547, 5353];
-
-/**
- * The homelab's web gateway: the cluster's ingress, on a one-address
- * LoadBalancer pool. My DNS resolves every homelab app's hostname to it, so
- * guests and IoT (Open) reach it, on HTTP and HTTPS only.
- */
-const HOMELAB_WEB = { address: "192.168.2.32", ports: [80, 443] };
 
 /**
  * The firewall matrix as policies: one per pair of areas, plus some special

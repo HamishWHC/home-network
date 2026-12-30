@@ -2,11 +2,11 @@
 
 Alchemy configuration for my two UniFi home networks. These docs describe what exists now.
 
-The stack declares my networks, firewall zones and Wi-Fi ([network-structure.md](network-structure.md)). SSIDs and passphrases come from 1Password, read through secretspec ([secrets.md](secrets.md)).
+The stack declares my networks, firewall zones, Wi-Fi and DNS ([network-structure.md](network-structure.md)). SSIDs and passphrases come from 1Password, read through secretspec ([secrets.md](secrets.md)).
 
 ## How it's organised
 
-- `alchemy.run.ts` defines one stack, `HomeNetwork`, with `UnifiNetwork.providers()`, `UnifiNetwork.state()` and the stage's secretspec profile. It composes `src/zones.ts`, `src/networks.ts` and `src/wifi.ts`.
+- `alchemy.run.ts` defines one stack, `HomeNetwork`, with `UnifiNetwork.providers()`, `UnifiNetwork.state()` and the stage's secretspec profile. It composes `src/zones.ts`, `src/networks.ts`, `src/wifi.ts`, `src/firewall.ts` and `src/dns.ts`. `src/homelab.ts` holds the homelab services the firewall and DNS refer to.
 - **Logical IDs are unique across the stack, not per resource type**, so the zones are `iot-zone` and `management-zone`.
 - **Stage = physical site** (`home`, `holiday`). The same stack is deployed once per site, with state namespaced per stage, so the two networks never share state.
 - **Profile = a way to reach that site's console.** Each site has two Alchemy profiles, listed in `src/sites.ts`:
