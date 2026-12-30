@@ -173,7 +173,7 @@ export const firewall = (site: Site, zones: Zones, networks: Networks) =>
 					...allow,
 					name: `Allow ${from === "iot" ? "IoT (Open)" : LABELS[from]} to the homelab's web gateway`,
 					ipProtocolScope: {
-						ipVersion: "IPV4_AND_IPV6",
+						ipVersion: "IPV4",
 						protocolFilter: { type: "NAMED_PROTOCOL", matchOpposite: false, protocol: { name: "TCP" } },
 					},
 					source: sources[from],
