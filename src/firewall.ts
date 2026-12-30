@@ -65,10 +65,19 @@ const block = { ...common, action: { type: "BLOCK" as const }, connectionStateFi
 const GATEWAY_BASICS = [53, 67, 547, 5353];
 
 /**
- * The firewall matrix as policies: one per pair of areas, plus two special
+ * The homelab's web gateway: the cluster's ingress, on a one-address
+ * LoadBalancer pool. My DNS resolves every homelab app's hostname to it, so
+ * guests and IoT (Open) reach it, on HTTP and HTTPS only.
+ */
+const HOMELAB_WEB = { address: "192.168.2.32", ports: [80, 443] };
+
+/**
+ * The firewall matrix as policies: one per pair of areas, plus some special
  * cases.
  *
  * - **Untrusted → IoT:** only IoT (Open), where things to cast to live.
+ * - **Untrusted and IoT (Open) → Homelab:** only the web gateway
+ *   (`HOMELAB_WEB`), on TCP.
  * - **IoT and VPN → gateway:** only the basics (`GATEWAY_BASICS`, and ICMP).
  *   UniFi allows these zones everything on the gateway, including its web UI
  *   and SSH. Hotspot and Dmz already get only the basics from UniFi, and
@@ -96,7 +105,11 @@ export const firewall = (site: Site, zones: Zones, networks: Networks) =>
 		const policies: Record<string, UnifiNetwork.FirewallPolicy> = {};
 		for (const from of areas) {
 			for (const to of areas) {
-				if (from === to || (from === "untrusted" && to === "iot")) continue;
+				// Handled separately below.
+				const special =
+					(from === "untrusted" && to === "iot") ||
+					(to === "homelab" && (from === "untrusted" || from === "iot"));
+				if (from === to || special) continue;
 				const allowed = ALLOWED[from].includes(to);
 				const id = `${from}-to-${to}`;
 				policies[id] = yield* UnifiNetwork.FirewallPolicy(`fw-${allowed ? "allow" : "block"}-${id}`, {
@@ -142,6 +155,61 @@ export const firewall = (site: Site, zones: Zones, networks: Networks) =>
 			beforeSystemDefined: [untrustedToIotOpen, untrustedToIot],
 			exclusive: true,
 		});
+
+		// Untrusted and IoT (Open) reach the homelab's web gateway, and nothing else in Homelab.
+		if (site.homelab) {
+			const sources = {
+				untrusted: { zone: zones.hotspot },
+				iot: {
+					zone: zones.iot,
+					trafficFilter: {
+						type: "NETWORK" as const,
+						networkFilter: { matchOpposite: false, networks: [networks.iotOpen] },
+					},
+				},
+			};
+			for (const from of ["untrusted", "iot"] as const) {
+				const allowWeb = yield* UnifiNetwork.FirewallPolicy(`fw-allow-${from}-to-homelab-web`, {
+					...allow,
+					name: `Allow ${from === "iot" ? "IoT (Open)" : LABELS[from]} to the homelab's web gateway`,
+					ipProtocolScope: {
+						ipVersion: "IPV4_AND_IPV6",
+						protocolFilter: { type: "NAMED_PROTOCOL", matchOpposite: false, protocol: { name: "TCP" } },
+					},
+					source: sources[from],
+					destination: {
+						zone: zones.dmz,
+						trafficFilter: {
+							type: "IP_ADDRESS",
+							ipAddressFilter: {
+								type: "IP_ADDRESSES",
+								matchOpposite: false,
+								items: [{ type: "IP_ADDRESS", value: HOMELAB_WEB.address }],
+							},
+							portFilter: {
+								type: "PORTS",
+								matchOpposite: false,
+								items: HOMELAB_WEB.ports.map((value) => ({ type: "PORT_NUMBER" as const, value })),
+							},
+						},
+					},
+				});
+				const blockRest = yield* UnifiNetwork.FirewallPolicy(`fw-block-${from}-to-homelab`, {
+					...block,
+					name: `Block ${LABELS[from]} to Homelab`,
+					source: { zone: zoneOf[from] },
+					destination: { zone: zones.dmz },
+				});
+				policies[`${from}-to-homelab-web`] = allowWeb;
+				policies[`${from}-to-homelab`] = blockRest;
+				yield* UnifiNetwork.FirewallPolicyOrdering(`fw-order-${from}-to-homelab`, {
+					source: zoneOf[from],
+					destination: zones.dmz,
+					beforeSystemDefined: [allowWeb, blockRest],
+					exclusive: true,
+				});
+			}
+		}
 
 		// Only the basics on the gateway, for zones UniFi otherwise allows everything.
 		for (const from of ["iot", "vpn"] as const) {
