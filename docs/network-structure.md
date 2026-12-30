@@ -15,7 +15,7 @@ Every network is gateway-managed on `192.168.<VLAN>.0/24`, with the gateway at `
 | IoT (Open)       | 20   | IoT           | on   | Devices others cast to, e.g. the Apple TV.                                                                                                                                     |
 | IoT (Restricted) | 21   | IoT           | off  | Sensitive devices (solar inverter, Home Assistant sensors). Internet access off; see below.                                                                                    |
 
-**Fixed addresses** go below `.64` on Management and Homelab, outside DHCP's range: UniFi reservations (made in the UI, see Scope) and addresses nothing reserves. On Homelab, `.10` is the Kubernetes API VIP, which the cluster's nodes announce themselves (so DHCP must never hand it out), the nodes are reserved at `.11`–`.13`, and the rest of `.2`–`.63` is left for things like a LoadBalancer address pool.
+**Fixed addresses** go below `.64` on Management and Homelab, outside DHCP's range: UniFi reservations (made in the UI, see Scope) and addresses nothing reserves. On Homelab, `.10` is the Kubernetes API VIP, which the cluster's nodes announce themselves (so DHCP must never hand it out), the nodes are reserved at `.11`–`.13`, `.32` is the cluster's web gateway (see Firewall), `.33`–`.63` the rest of its LoadBalancer address pool, and the rest of `.2`–`.63` is free.
 
 **mDNS** here is the gateway's mDNS proxy, which repeats discovery between networks. It's on where something needs to find devices on another network (casting from Trusted or Untrusted to IoT (Open)), and off elsewhere. The UI's "Gateway mDNS Proxy" setting is a view of these flags, so I leave it alone.
 
@@ -25,20 +25,21 @@ Every network is gateway-managed on `192.168.<VLAN>.0/24`, with the gateway at `
 
 ## Firewall
 
-`src/firewall.ts` declares who can start connections to whom; replies to allowed connections always flow back. "Basics" means DNS, DHCP, ICMP and mDNS to the gateway.
+`src/firewall.ts` declares who can start connections to whom; replies to allowed connections always flow back. "Basics" means DNS, DHCP, ICMP and mDNS to the gateway. "Web" means only the homelab's web gateway (see below).
 
 | From ↓ / To →        | Trusted | Untrusted | Homelab | IoT (Open) | IoT (Restricted) | Management | Gateway    | Internet         |
 | -------------------- | ------- | --------- | ------- | ---------- | ---------------- | ---------- | ---------- | ---------------- |
 | **Trusted**          | ✓       | ✗         | ✓       | ✓          | ✓                | ✓          | everything | ✓                |
-| **Untrusted**        | ✗       | ✓         | ✗       | ✓          | ✗                | ✗          | basics     | ✓                |
+| **Untrusted**        | ✗       | ✓         | web     | ✓          | ✗                | ✗          | basics     | ✓                |
 | **Homelab**          | ✗       | ✗         | ✓       | ✓          | ✓                | ✗          | basics     | ✓                |
-| **IoT (Open)**       | ✗       | ✗         | ✗       | ✓          | ✗                | ✗          | basics     | ✓                |
+| **IoT (Open)**       | ✗       | ✗         | web     | ✓          | ✗                | ✗          | basics     | ✓                |
 | **IoT (Restricted)** | ✗       | ✗         | ✗       | ✗          | ✓                | ✗          | basics     | allow-lists only |
 | **Management**       | ✗       | ✗         | ✗       | ✗          | ✗                | ✓          | everything | ✓                |
 | **VPN clients**      | ✗       | ✗         | ✗       | ✗          | ✗                | ✗          | basics     | ✓                |
 
 - **Every cell between zones is an explicit policy**, allow or block, so the matrix doesn't rest on UniFi's defaults (which, for example, let Internal reach Hotspot and let custom zones reach the whole gateway). Homelab's policies exist only on sites with a Homelab network; elsewhere Dmz is empty and left to UniFi's defaults.
 - **Blocks match new connections only**, so they never drop replies to connections allowed the other way; **allows** have UniFi derive the mirrored return rule, because some pairs (e.g. IoT → Internal) have no system one.
+- **Homelab's web gateway:** Untrusted and IoT (Open) reach `192.168.2.32` on TCP 80 and 443, and nothing else in Homelab. It's my cluster's ingress, and my DNS resolves every homelab app to it, so guests can use the apps I share with them (and sign in to them). Each zone pair has an allow for it, ordered before the block on the rest of Homelab.
 - **Gateway basics:** for IoT and VPN clients, a block on TCP/UDP to every port except DNS (53), DHCP (67), DHCPv6 (547) and mDNS (5353); ICMP stays allowed. UniFi already gives Hotspot and Dmz only the basics, and Trusted and Management keep everything (Management's UniFi gear is managed by the console on the gateway).
 - **IoT (Restricted)'s internet** is the network's internet-access flag, which UniFi turns into a system block rule. Per-device allow-lists, and full access for devices I'm still working out allow-lists for, are policies I make in the UI: they sit before system rules, so they win. The config declares no ordering for IoT → External, so it never reorders them.
 - **VPNs:** none yet. Holiday is behind CGNAT, and UniFi Teleport only gives internet access, so Trusted administers Management and the gateway. VPN clients are locked down so that any added later get nothing by default.
