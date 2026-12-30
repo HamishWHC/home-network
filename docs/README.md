@@ -6,40 +6,22 @@ The stack declares my networks, firewall zones and Wi-Fi ([network-structure.md]
 
 ## How it's organised
 
-- `alchemy.run.ts` defines one stack, `HomeNetwork`, with `UnifiNetwork.providers()`, `UnifiNetwork.state()` and the stage's secretspec profile. It composes `src/zones.ts`, `src/networks.ts` and `src/wifi.ts`.
+- `alchemy.run.ts` defines one stack, `HomeNetwork`, with `UnifiNetwork.providers()`, `UnifiNetwork.state()` and the selected profile's secrets. It composes `src/zones.ts`, `src/networks.ts` and `src/wifi.ts`.
 - **Logical IDs are unique across the stack, not per resource type**, so the zones are `iot-zone` and `management-zone`.
 - **Stage = physical site** (`home`, `holiday`). The same stack is deployed once per site, with state namespaced per stage, so the two networks never share state.
-- **Profile = a way to reach that site's console.** Each site has two Alchemy profiles, listed in `src/sites.ts`:
-
-    | Site      | Profile          | `UnifiNetwork` method                                   |
-    | --------- | ---------------- | ------------------------------------------------------- |
-    | `home`    | `home`           | `local`: the console's URL and a Network API key        |
-    | `home`    | `home-remote`    | `remote`: the console via ui.com and a Site Manager key |
-    | `holiday` | `holiday`        | `local`                                                 |
-    | `holiday` | `holiday-remote` | `remote`                                                |
-
-    I use the local profile when I'm on that network, and the remote one otherwise.
+- **Profile = a way to reach that site's console.** Each site has two: `home` reaches the console directly, and `home-remote` goes through ui.com (likewise `holiday` and `holiday-remote`). A profile is a secretspec profile holding that console's credentials and the site's Wi-Fi secrets, all from 1Password, so there are no Alchemy profiles to set up ([secrets.md](secrets.md)). I use the direct profile when I'm on that network, and the remote one otherwise.
 
     ```sh
     pnpm alchemy plan   --stage home --profile home          # at home
     pnpm alchemy plan   --stage holiday --profile holiday-remote   # holiday house, from home
     ```
 
-- **The stack checks the pairing.** Before anything else, `site` in `src/sites.ts` fails unless the credentials came from one of the stage's profiles. That catches `--stage home --profile holiday` (this site's config on the other network), and `UNIFI_*` environment variables, which Alchemy would use for every stage. The check only reads the profile; it doesn't contact the console.
+- **The stack checks the pairing.** Before anything else, `site` in `src/sites.ts` fails unless `--profile` is one of the stage's profiles. That catches `--stage home --profile holiday` (this site's config on the other network). The profile's credentials override any `UNIFI_*` in the shell, so the shell can't redirect a run either. The check doesn't contact the console.
 - `src/sites.ts` otherwise holds only the values that differ between sites. See [network-structure.md](network-structure.md) for what's in scope.
 
-## Setting up profiles
+## Connecting
 
-```sh
-pnpm alchemy profile create home
-pnpm alchemy profile edit --profile home --add UnifiNetwork   # choose "Directly"; pin the console's certificate
-pnpm alchemy profile create home-remote
-pnpm alchemy profile edit --profile home-remote --add UnifiNetwork   # choose "Through ui.com"; pick the console
-# …and the same for holiday / holiday-remote
-pnpm alchemy profile show --profile home   # connects and shows the console's Network version
-```
-
-Each of my consoles hosts one UniFi site (UniFi's "site" is a namespace within a console, unrelated to my physical sites), so profiles don't store one and resources use the console's only site. Profiles made before the provider stopped storing it still show `site: default`; reconfiguring drops it. The provider's [Setup](https://alchemy-unifi.hamishwhc.com/setup/) page describes the connection options.
+`secretspec check --profile home` checks that a profile's secrets can be read, and `plan` checks the connection. Each of my consoles hosts one UniFi site (UniFi's "site" is a namespace within a console, unrelated to my physical sites), so the profiles don't set `UNIFI_SITE` and resources use the console's only site. The provider's [Setup](https://alchemy-unifi.hamishwhc.com/setup/) page describes the connection options; I use its environment variables (through secretspec) rather than Alchemy profiles.
 
 ## State
 

@@ -1,7 +1,8 @@
-import * as UnifiNetwork from "@alchemy-unifi/network";
 import { Stack } from "alchemy/Stack";
+import * as Config from "effect/Config";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
 /**
  * Per-site differences. Only values that genuinely differ between sites go
@@ -11,8 +12,9 @@ import * as Effect from "effect/Effect";
 export interface Site {
 	readonly name: string;
 	/**
-	 * Alchemy profiles allowed to deploy this site: one reaching its console
-	 * directly, one through ui.com for when I'm elsewhere.
+	 * Profiles allowed to deploy this site (Alchemy's `--profile`, naming a
+	 * secretspec profile): one reaching its console directly, one through
+	 * ui.com for when I'm elsewhere.
 	 */
 	readonly profiles: ReadonlyArray<string>;
 	/** Whether the site has the Homelab network (only home has servers). */
@@ -34,13 +36,13 @@ export class UnknownSite extends Data.TaggedError("UnknownSite")<{ readonly stag
 export class WrongConsole extends Data.TaggedError("WrongConsole")<{
 	readonly stage: string;
 	readonly site: Site;
-	readonly source: UnifiNetwork.CredentialsSource;
+	readonly profile: string | undefined;
 }> {
 	override get message() {
 		const allowed = this.site.profiles.join(" or ");
-		return this.source.type === "env"
-			? `UNIFI_* environment variables are set, and they'd point stage "${this.stage}" at whichever console they name. Unset them and use --profile ${allowed}.`
-			: `Profile "${this.source.profile}" isn't for stage "${this.stage}" (${this.site.name}). Use --profile ${allowed}.`;
+		return this.profile === undefined
+			? `No profile selected for stage "${this.stage}" (${this.site.name}). Use --profile ${allowed}.`
+			: `Profile "${this.profile}" isn't for stage "${this.stage}" (${this.site.name}). Use --profile ${allowed}.`;
 	}
 }
 
@@ -52,19 +54,20 @@ export class WrongConsole extends Data.TaggedError("WrongConsole")<{
 export const PLACEHOLDER_STAGE = "placeholder";
 
 /**
- * The site for the current stage, after checking that the UniFi credentials
- * in use belong to it. Profiles hold one console each, so pairing a stage
- * with another site's profile would deploy this site's config onto the
- * wrong network. Resolving credentials only reads the profile; it doesn't
- * contact the console.
+ * The site for the current stage, after checking that the selected profile
+ * belongs to it. The profile picks the secretspec profile holding a console's
+ * credentials (`src/secrets.ts`), and those override any `UNIFI_*` in the
+ * shell, so pairing a stage with another site's profile is the one way to
+ * deploy this site's config onto the wrong network. Reads only the selected
+ * profile's name; it doesn't contact the console.
  */
 export const site = Effect.gen(function* () {
 	const { stage } = yield* Stack;
 	const current = sites[stage];
 	if (current === undefined) return yield* Effect.die(new UnknownSite({ stage }));
-	const { source } = yield* yield* UnifiNetwork.UnifiNetworkCredentials;
-	if (source.type === "env" || !current.profiles.includes(source.profile)) {
-		return yield* Effect.die(new WrongConsole({ stage, site: current, source }));
+	const profile = Option.getOrUndefined(yield* Config.option(Config.String("ALCHEMY_PROFILE")));
+	if (profile === undefined || !current.profiles.includes(profile)) {
+		return yield* Effect.die(new WrongConsole({ stage, site: current, profile }));
 	}
 	return current;
 });
