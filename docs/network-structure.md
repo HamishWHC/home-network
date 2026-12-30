@@ -1,6 +1,6 @@
 # Network structure
 
-Both sites get the same networks, zones and SSIDs, except where `src/sites.ts` says otherwise.
+Both sites get the same networks, zones, SSIDs and DNS policies, except where `src/sites.ts` says otherwise.
 
 ## Networks
 
@@ -15,7 +15,7 @@ Every network is gateway-managed on `192.168.<VLAN>.0/24`, with the gateway at `
 | IoT (Open)       | 20   | IoT           | on   | Devices others cast to, e.g. the Apple TV.                                                                                                                                     |
 | IoT (Restricted) | 21   | IoT           | off  | Sensitive devices (solar inverter, Home Assistant sensors). Internet access off; see below.                                                                                    |
 
-**Fixed addresses** go below `.64` on Management and Homelab, outside DHCP's range: UniFi reservations (made in the UI, see Scope) and addresses nothing reserves. On Homelab, `.10` is the Kubernetes API VIP, which the cluster's nodes announce themselves (so DHCP must never hand it out), the nodes are reserved at `.11`–`.13`, `.32` is the cluster's web gateway (see Firewall), `.33`–`.63` the rest of its LoadBalancer address pool, and the rest of `.2`–`.63` is free.
+**Fixed addresses** go below `.64` on Management and Homelab, outside DHCP's range: UniFi reservations (made in the UI, see Scope) and addresses nothing reserves. On Homelab, `.10` is the Kubernetes API VIP, which the cluster's nodes announce themselves (so DHCP must never hand it out), the nodes are reserved at `.11`–`.13`, `.32` is the cluster's web gateway (see Firewall), `.33` its DNS server (see DNS), `.34`–`.63` the rest of its LoadBalancer address pool, and the rest of `.2`–`.63` is free.
 
 **mDNS** here is the gateway's mDNS proxy, which repeats discovery between networks. It's on where something needs to find devices on another network (casting from Trusted or Untrusted to IoT (Open)), and off elsewhere. The UI's "Gateway mDNS Proxy" setting is a view of these flags, so I leave it alone.
 
@@ -56,8 +56,15 @@ SSID names and passphrases differ per site and are secret; see [secrets.md](secr
 
 The main SSID and the Management network have `RemovalPolicy.retain()`, so removing them from the config never deletes them.
 
+## DNS
+
+`src/dns.ts` holds the gateway's DNS policies.
+
+- **Homelab's domain:** the gateway forwards queries for `homelab.hamishwhc.com` to `192.168.2.33` (home only). That's an authoritative BIND in my cluster, which external-dns fills, so every network resolves the cluster's names through the gateway. The domain and address are `HOMELAB_DNS` in `src/homelab.ts`.
+- **No firewall policy for it:** the gateway sends the forwarded queries itself, and UniFi's built-in matrix allows everything from the Gateway zone to every other zone. The config declares no policies from the Gateway zone, so that default stands.
+
 ## Scope
 
-**Managed here:** configuration shared by both sites (identical, or deliberately parameterised per site): networks/VLANs, Wi-Fi broadcasts, firewall zones and policies, and later DNS policies.
+**Managed here:** configuration shared by both sites (identical, or deliberately parameterised per site): networks/VLANs, Wi-Fi broadcasts, firewall zones and policies, and DNS policies.
 
 **Not managed here:** deployment-specific state, which is managed in the UniFi UI or custom tooling. This covers WANs (which differ between the sites), device lists and adopted hardware, port assignments, and client reservations. When configuration needs to reference one of these, it uses a provider lookup, which reads but never creates or deletes.
